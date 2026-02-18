@@ -89,3 +89,8 @@ streamlit run dashboard.py
 open the URL printed in the terminal (e.g. **http://localhost:8501**). In GitHub Codespaces, use the forwarded URL for port 8501 (or the port Streamlit reports).
 
 **Dashboard link (when running):** [http://localhost:8501](http://localhost:8501) (or the Codespaces port URL shown in the terminal or Ports tab.)
+
+
+## MelanomaMales.sql File
+
+I made this sql file to show my sql query for thiis question on the form: Considering Melanoma males, what is the average number of B cells for responders at time=0? Use two decimals (XXX.XX). The query just shows my throught process and is not meant to be executed with the other files and scripts. 
