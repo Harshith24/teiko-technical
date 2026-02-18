@@ -52,9 +52,9 @@ The SQLite database uses a normalized 3NF with three tables. Total counts and re
 
 ### Tables
 
-| **project** | One row per study/project (`project_code`). |
-| **subject** | One row per subject: `subject_code`, `project_id` (FK), `condition`, `age`, `sex`, `treatment`, `response`. `(subject_code, project_id)` is unique. |
-| **sample**  | One row per sample: `sample_id` (unique), `subject_id` (FK), `sample_type`, `time_from_treatment_start`, and raw counts for `b_cell`, `cd8_t_cell`, `cd4_t_cell`, `nk_cell`, `monocyte`. |
+- **project** One row per study/project (`project_code`). 
+- **subject** One row per subject: `subject_code`, `project_id` (FK), `condition`, `age`, `sex`, `treatment`, `response`. `(subject_code, project_id)` is unique. 
+- **sample**  One row per sample: `sample_id` (unique), `subject_id` (FK), `sample_type`, `time_from_treatment_start`, and raw counts for `b_cell`, `cd8_t_cell`, `cd4_t_cell`, `nk_cell`, `monocyte`. 
 
 ### Design rationale
 
