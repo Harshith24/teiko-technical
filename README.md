@@ -48,33 +48,25 @@ Then open the URL shown in the terminal (or use the “Ports” tab in Codespace
 
 ## Relational Database Schema
 
-The SQLite database uses a normalized schema (3NF) with four tables.
+The SQLite database uses a normalized 3NF with three tables. Total counts and relative frequencies are not stored; they are computed from `sample` when needed (e.g. in the dashboard).
 
 ### Tables
 
-Project: One row per study/project (`project_code`). 
-
-Subeject: One row per subject: `subject_code`, `project_id` (FK), `condition`, `age`, `sex`, `treatment`, `response`. `(subject_code, project_id)` is unique. 
-
-Sample: One row per sample: `sample_id` (unique), `subject_id` (FK), `sample_type`, `time_from_treatment_start`, and raw counts for `b_cell`, `cd8_t_cell`, `cd4_t_cell`, `nk_cell`, `monocyte`. 
-
-Summary: One row per (sample, population): `sample_id` (FK to `sample.sample_id`), `total_count`, `population`, `count`, `percentage`. Precomputed for fast frequency and responder analyses. |
+| **project** | One row per study/project (`project_code`). |
+| **subject** | One row per subject: `subject_code`, `project_id` (FK), `condition`, `age`, `sex`, `treatment`, `response`. `(subject_code, project_id)` is unique. |
+| **sample**  | One row per sample: `sample_id` (unique), `subject_id` (FK), `sample_type`, `time_from_treatment_start`, and raw counts for `b_cell`, `cd8_t_cell`, `cd4_t_cell`, `nk_cell`, `monocyte`. |
 
 ### Design rationale
 
 - Normalization Projects, subjects, and samples are separate entities with clear relationships. This avoids repeating subject/project metadata for every sample and keeps updates consistent.
 - Foreign keys (`project_id`, `subject_id`, `sample_id`) enforce valid links and support joins for filtering (e.g. by condition, treatment, response).
-- Summary table stores sample-level totals and per-population counts/percentages avoids recomputing them on every dashboard or analysis run and supports both “overview” and “responder vs non-responder” queries efficiently.
+- **3NF:** Every non-key attribute depends only on the primary key; no transitive dependencies. Totals and percentages are derived from sample in SQL; no summary table.
 
 ### Scaling (hundreds of projects, thousands of samples)
 
-- Add indexes on frequently filtered/joined columns (e.g. `subject(project_id, condition, treatment, response)`, `sample(subject_id, time_from_treatment_start, sample_type)`, `summary(sample_id, population)`) to keep queries fast as data grows.
+- Add indexes on frequently filtered/joined columns (e.g. `subject(project_id, condition, treatment, response)`, `sample(subject_id, time_from_treatment_start, sample_type)`) to keep queries fast as data grows.
 - SQLite is fine for single-machine, read-heavy workloads at this scale. For much larger or concurrent write-heavy use, the same schema can be moved to PostgreSQL or another RDBMS with minimal query changes.
-- Analyticsa on the schema supports:
-  - Cross-project and per-project aggregations (via `project` and `subject`).
-  - Time-series and baseline vs follow-up analyses (via `time_from_treatment_start` and `sample`).
-  - Treatment/response and subgroup analyses (via `subject.response`, `subject.treatment`, `subject.sex`, etc.).
-  - Any new “cell type” or derived metric can be added as extra columns or tables and joined to `sample`/`summary` without changing core entity structure.
+- The schema supports cross-project aggregations, time-series and baseline analyses, treatment/response and subgroup analyses, and on-the-fly computation of totals and relative frequencies from `sample` without storing redundant data.
 
 ---
 

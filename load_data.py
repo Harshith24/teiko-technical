@@ -14,13 +14,11 @@ def init_db(conn: sqlite3.Connection) -> None:
 
     # Drop existing tables if they exist to allow re-running the script
     cur.execute("PRAGMA foreign_keys = OFF;")
-    cur.execute("DROP TABLE IF EXISTS summary;")
     cur.execute("DROP TABLE IF EXISTS sample;")
     cur.execute("DROP TABLE IF EXISTS subject;")
     cur.execute("DROP TABLE IF EXISTS project;")
     cur.execute("PRAGMA foreign_keys = ON;")
 
-    # Core entities
     cur.execute(
         """
         CREATE TABLE project (
@@ -61,21 +59,6 @@ def init_db(conn: sqlite3.Connection) -> None:
             nk_cell INTEGER NOT NULL,
             monocyte INTEGER NOT NULL,
             FOREIGN KEY (subject_id) REFERENCES subject(id)
-        );
-        """
-    )
-
-    # Summary table for Part 2 and 3
-    cur.execute(
-        """
-        CREATE TABLE summary (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
-            sample_id TEXT NOT NULL,
-            total_count INTEGER NOT NULL,
-            population TEXT NOT NULL,
-            count INTEGER NOT NULL,
-            percentage REAL NOT NULL,
-            FOREIGN KEY (sample_id) REFERENCES sample(sample_id)
         );
         """
     )
@@ -161,66 +144,6 @@ def load_raw_data(conn: sqlite3.Connection, df: pd.DataFrame) -> None:
     conn.commit()
 
 
-def build_summary_table(conn: sqlite3.Connection) -> None:
-    cur = conn.cursor()
-    cur.execute("DELETE FROM summary;")
-
-    cur.execute(
-        """
-        SELECT
-            sample_id,
-            (b_cell + cd8_t_cell + cd4_t_cell + nk_cell + monocyte) AS total_count,
-            b_cell,
-            cd8_t_cell,
-            cd4_t_cell,
-            nk_cell,
-            monocyte
-        FROM sample;
-        """
-    )
-
-    rows = cur.fetchall()
-
-    populations = [
-        "b_cell",
-        "cd8_t_cell",
-        "cd4_t_cell",
-        "nk_cell",
-        "monocyte",
-    ]
-
-    for (
-        sample_id,
-        total_count,
-        b_cell,
-        cd8_t_cell,
-        cd4_t_cell,
-        nk_cell,
-        monocyte,
-    ) in rows:
-        counts = {
-            "b_cell": b_cell,
-            "cd8_t_cell": cd8_t_cell,
-            "cd4_t_cell": cd4_t_cell,
-            "nk_cell": nk_cell,
-            "monocyte": monocyte,
-        }
-        for pop in populations:
-            count = counts[pop]
-            percentage = (count / total_count) * 100 if total_count > 0 else 0.0
-            cur.execute(
-                """
-                INSERT INTO summary (
-                    sample_id, total_count, population, count, percentage
-                )
-                VALUES (?, ?, ?, ?, ?);
-                """,
-                (sample_id, total_count, pop, count, percentage),
-            )
-
-    conn.commit()
-
-
 def main() -> None:
     if not CSV_PATH.exists():
         raise FileNotFoundError(f"CSV file not found at {CSV_PATH}")
@@ -231,7 +154,6 @@ def main() -> None:
     try:
         init_db(conn)
         load_raw_data(conn, df)
-        build_summary_table(conn)
     finally:
         conn.close()
 

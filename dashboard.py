@@ -14,27 +14,45 @@ DB_PATH = REPO_ROOT / "cell-count.db"
 
 @st.cache_data
 def get_summary_table():
-    """Get summary table with relative frequencies."""
+    """Compute summary (relative frequencies) from sample + subject."""
     conn = sqlite3.connect(DB_PATH)
     try:
         query = """
-            SELECT 
-                s.sample_id as sample,
-                s.total_count,
-                s.population,
-                s.count,
-                s.percentage,
-                subj.response,
-                subj.treatment,
-                subj.condition,
-                smp.sample_type,
-                smp.time_from_treatment_start
-            FROM summary s
-            JOIN sample smp ON s.sample_id = smp.sample_id
-            JOIN subject subj ON smp.subject_id = subj.id
-            ORDER BY s.sample_id, s.population
+            WITH s AS (
+                SELECT
+                    smp.sample_id,
+                    smp.sample_type,
+                    smp.time_from_treatment_start,
+                    (smp.b_cell + smp.cd8_t_cell + smp.cd4_t_cell + smp.nk_cell + smp.monocyte) AS total_count,
+                    smp.b_cell,
+                    smp.cd8_t_cell,
+                    smp.cd4_t_cell,
+                    smp.nk_cell,
+                    smp.monocyte,
+                    subj.response,
+                    subj.treatment,
+                    subj.condition
+                FROM sample smp
+                JOIN subject subj ON smp.subject_id = subj.id
+            )
+            SELECT sample_id AS sample, total_count, 'b_cell' AS population, b_cell AS count,
+                   100.0 * b_cell / NULLIF(total_count, 0) AS percentage,
+                   response, treatment, condition, sample_type, time_from_treatment_start
+            FROM s
+            UNION ALL
+            SELECT sample_id, total_count, 'cd8_t_cell', cd8_t_cell, 100.0 * cd8_t_cell / NULLIF(total_count, 0),
+                   response, treatment, condition, sample_type, time_from_treatment_start FROM s
+            UNION ALL
+            SELECT sample_id, total_count, 'cd4_t_cell', cd4_t_cell, 100.0 * cd4_t_cell / NULLIF(total_count, 0),
+                   response, treatment, condition, sample_type, time_from_treatment_start FROM s
+            UNION ALL
+            SELECT sample_id, total_count, 'nk_cell', nk_cell, 100.0 * nk_cell / NULLIF(total_count, 0),
+                   response, treatment, condition, sample_type, time_from_treatment_start FROM s
+            UNION ALL
+            SELECT sample_id, total_count, 'monocyte', monocyte, 100.0 * monocyte / NULLIF(total_count, 0),
+                   response, treatment, condition, sample_type, time_from_treatment_start FROM s
+            ORDER BY sample, population
         """
-        
         df = pd.read_sql_query(query, conn)
         return df
     finally:
@@ -43,25 +61,38 @@ def get_summary_table():
 
 @st.cache_data
 def get_responder_data():
-    """Get data for melanoma PBMC samples treated with miraclib."""
+    """Compute responder data (percentages by population) from sample + subject."""
     conn = sqlite3.connect(DB_PATH)
     try:
         query = """
-            SELECT 
-                s.sample_id as sample,
-                s.population,
-                s.percentage,
-                subj.response
-            FROM summary s
-            JOIN sample smp ON s.sample_id = smp.sample_id
-            JOIN subject subj ON smp.subject_id = subj.id
-            WHERE subj.condition = 'melanoma'
-              AND smp.sample_type = 'PBMC'
-              AND subj.treatment = 'miraclib'
-              AND subj.response IN ('yes', 'no')
-            ORDER BY s.sample_id, s.population
+            WITH s AS (
+                SELECT
+                    smp.sample_id,
+                    (smp.b_cell + smp.cd8_t_cell + smp.cd4_t_cell + smp.nk_cell + smp.monocyte) AS total_count,
+                    smp.b_cell,
+                    smp.cd8_t_cell,
+                    smp.cd4_t_cell,
+                    smp.nk_cell,
+                    smp.monocyte,
+                    subj.response
+                FROM sample smp
+                JOIN subject subj ON smp.subject_id = subj.id
+                WHERE subj.condition = 'melanoma'
+                  AND smp.sample_type = 'PBMC'
+                  AND subj.treatment = 'miraclib'
+                  AND subj.response IN ('yes', 'no')
+            )
+            SELECT sample_id AS sample, 'b_cell' AS population, 100.0 * b_cell / NULLIF(total_count, 0) AS percentage, response FROM s
+            UNION ALL
+            SELECT sample_id, 'cd8_t_cell', 100.0 * cd8_t_cell / NULLIF(total_count, 0), response FROM s
+            UNION ALL
+            SELECT sample_id, 'cd4_t_cell', 100.0 * cd4_t_cell / NULLIF(total_count, 0), response FROM s
+            UNION ALL
+            SELECT sample_id, 'nk_cell', 100.0 * nk_cell / NULLIF(total_count, 0), response FROM s
+            UNION ALL
+            SELECT sample_id, 'monocyte', 100.0 * monocyte / NULLIF(total_count, 0), response FROM s
+            ORDER BY sample, population
         """
-        
         df = pd.read_sql_query(query, conn)
         return df
     finally:
@@ -184,9 +215,7 @@ def main():
         layout="wide"
     )
     
-    st.title("🧬 Loblaw Bio - Clinical Trial Analysis Dashboard")
-    st.markdown("**Immune Cell Population Analysis for Drug Candidate miraclib**")
-    
+    st.title("Cell Count Dashboard")    
     if not DB_PATH.exists():
         st.error(f"Database not found at {DB_PATH}. Please run load_data.py first.")
         return
